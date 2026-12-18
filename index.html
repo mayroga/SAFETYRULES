@@ -1373,16 +1373,21 @@
           this.form.time = `${hh}:${min}`;
         },
 
-        init() {
-          this.setNowDateTime();
-          this.workerBreathIdx = Math.floor(Math.random() * this.workerExercises.length);
-          this.adminBreathIdx = Math.floor(Math.random() * this.adminExercises.length);
-          this.rotateWorkerBreathOnOpenOrAsset();
-          this.rotateAdminBreathOnOpen();
-          this.simulateQR('FORKLIFT_ELEC', 'FL-E101', false);
-          this.loadPersistedState();
-          this.startTwoHourTimer();
-        },
+init() {
+  this.setNowDateTime();
+  this.workerBreathIdx = Math.floor(Math.random() * this.workerExercises.length);
+  this.adminBreathIdx = Math.floor(Math.random() * this.adminExercises.length);
+  this.rotateWorkerBreathOnOpenOrAsset();
+  this.rotateAdminBreathOnOpen();
+
+  const params = new URLSearchParams(window.location.search);
+  const qrType = (params.get('type') || 'FORKLIFT_ELEC').toUpperCase();
+  const qrId = (params.get('id') || 'FL-E101').toUpperCase();
+  this.simulateQR(qrType, qrId, false);
+
+  this.loadPersistedState();
+  this.startTwoHourTimer();
+},
 
         loadPersistedState() {
           try {
