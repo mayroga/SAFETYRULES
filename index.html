@@ -1,0 +1,1816 @@
+<!DOCTYPE html>
+<html lang="es" class="bg-slate-950 text-slate-100">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartCargo SafetyHub — OSHA 30 & Command Center</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <style>
+    .osha-kw {
+      background: rgba(250, 204, 21, 0.22);
+      color: #fef08a;
+      border-bottom: 2px dashed #eab308;
+      padding: 4px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-block;
+      min-height: 36px;
+      line-height: 1.35;
+      transition: background 0.2s;
+    }
+    .osha-kw:hover { background: rgba(250, 204, 21, 0.38); }
+
+    .breath-circle {
+      width: 96px;
+      height: 96px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      border: 3px solid #22d3ee;
+      background: radial-gradient(circle, rgba(34, 211, 238, 0.35) 0%, rgba(8, 145, 178, 0.12) 75%);
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.25);
+      transition: transform 1s ease-in-out, background 0.4s ease, border-color 0.4s ease;
+    }
+    .breath-inhale {
+      transform: scale(1.18);
+      border-color: #34d399;
+      background: radial-gradient(circle, rgba(52, 211, 153, 0.42) 0%, rgba(5, 150, 105, 0.15) 75%);
+    }
+    .breath-hold {
+      transform: scale(1.18);
+      border-color: #fbbf24;
+      background: radial-gradient(circle, rgba(251, 191, 36, 0.38) 0%, rgba(217, 119, 6, 0.15) 75%);
+    }
+    .breath-exhale {
+      transform: scale(0.88);
+      border-color: #38bdf8;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.35) 0%, rgba(2, 132, 199, 0.14) 75%);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-3 sm:p-6 max-w-6xl mx-auto font-sans text-base sm:text-lg overflow-x-hidden" x-data="previewApp()" x-init="init()">
+
+  <!-- BARRA SUPERIOR, QR SIMULADOR, IDIOMA Y CENTRO DE MANDO -->
+  <header class="bg-slate-900 border-2 border-slate-800 rounded-2xl p-4 sm:p-5 mb-6 space-y-4 relative z-20">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl sm:text-2xl font-black text-white tracking-tight">SmartCargo SafetyHub</h1>
+          <span class="text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-lg uppercase">OSHA 30 • MIA</span>
+        </div>
+        <p class="text-sm sm:text-base text-slate-300 mt-1" x-text="t('subtitle')"></p>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <!-- Botón Idioma EN / ES -->
+        <button type="button" @click="toggleLang()" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm font-black text-amber-300">
+          <span x-text="lang === 'es' ? '🇺🇸 English' : '🇪🇸 Español'"></span>
+        </button>
+
+        <!-- Botón Cómo Funciona -->
+        <button type="button" @click="showGuide = !showGuide" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-sm font-black text-cyan-300">
+          <span x-text="t('howItWorksBtn')"></span>
+        </button>
+
+        <!-- Selector Trabajador / Centro de Mando -->
+        <div class="flex flex-wrap bg-slate-950 p-1 rounded-xl border border-slate-700 text-sm font-black gap-1">
+          <button type="button" @click="switchToWorker()" :class="view === 'worker' ? 'bg-sky-600 text-white' : 'text-slate-300 hover:text-white'" class="min-h-[40px] px-3.5 py-1.5 rounded-lg transition" x-text="t('workerTab')"></button>
+          <button type="button" @click="requestAdminAccess()" :class="view === 'admin' ? 'bg-amber-600 text-white' : 'text-slate-300 hover:text-white'" class="min-h-[40px] px-3.5 py-1.5 rounded-lg transition" x-text="t('adminTab')"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulador de Escaneo QR por Equipo (Cada equipo con su QR e ID específico) -->
+    <div class="pt-3 border-t border-slate-800">
+      <p class="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-400 mb-2.5" x-text="t('qrSimLabel')"></p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" @click="simulateQR('FORKLIFT_ELEC', 'FL-E101')"
+                :class="form.assetType === 'FORKLIFT_ELEC' ? 'ring-2 ring-white bg-amber-600 text-white' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrElec')"></button>
+
+        <button type="button" @click="simulateQR('FORKLIFT_GAS', 'FL-G204')"
+                :class="form.assetType === 'FORKLIFT_GAS' ? 'ring-2 ring-white bg-orange-600 text-white' : 'bg-orange-500/15 text-orange-300 border-orange-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrGas')"></button>
+
+        <button type="button" @click="simulateQR('FORKLIFT_HEAVY', 'FL-H308')"
+                :class="form.assetType === 'FORKLIFT_HEAVY' ? 'ring-2 ring-white bg-yellow-600 text-white' : 'bg-yellow-500/15 text-yellow-300 border-yellow-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrHeavy')"></button>
+
+        <button type="button" @click="simulateQR('EXTINGUISHER', 'EXT-09')"
+                :class="form.assetType === 'EXTINGUISHER' ? 'ring-2 ring-white bg-rose-600 text-white' : 'bg-rose-500/15 text-rose-300 border-rose-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrExt')"></button>
+
+        <button type="button" @click="simulateQR('SCALE', 'SCL-02')"
+                :class="form.assetType === 'SCALE' ? 'ring-2 ring-white bg-violet-600 text-white' : 'bg-violet-500/15 text-violet-300 border-violet-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrScale')"></button>
+
+        <button type="button" @click="simulateQR('AREA_PPE', 'ZONE-A1')"
+                :class="form.assetType === 'AREA_PPE' ? 'ring-2 ring-white bg-teal-600 text-white' : 'bg-teal-500/15 text-teal-300 border-teal-500/40'"
+                class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 font-black text-xs sm:text-sm transition" x-text="t('qrArea')"></button>
+      </div>
+    </div>
+
+    <!-- Explicación Clara y Directa del Funcionamiento General -->
+    <div x-show="showGuide" x-transition class="bg-slate-950 border-2 border-cyan-500/40 rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-base sm:text-lg font-black text-cyan-300" x-text="t('guideTitle')"></h2>
+        <button type="button" @click="showGuide = false" class="min-h-[38px] min-w-[38px] text-sm font-bold text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-900">✕</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-sm sm:text-base">
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+          <p class="font-black text-amber-400 mb-1" x-text="t('guideStep1Title')"></p>
+          <p class="text-slate-200 leading-relaxed" x-text="t('guideStep1Desc')"></p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+          <p class="font-black text-sky-400 mb-1" x-text="t('guideStep2Title')"></p>
+          <p class="text-slate-200 leading-relaxed" x-text="t('guideStep2Desc')"></p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+          <p class="font-black text-rose-400 mb-1" x-text="t('guideStep3Title')"></p>
+          <p class="text-slate-200 leading-relaxed" x-text="t('guideStep3Desc')"></p>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+          <p class="font-black text-emerald-400 mb-1" x-text="t('guideStep4Title')"></p>
+          <p class="text-slate-200 leading-relaxed" x-text="t('guideStep4Desc')"></p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MODAL DE CONTRASEÑA PARA CENTRO DE MANDO (SIN MOSTRAR CLAVES NI PISTAS) -->
+  <div x-show="pinModalOpen" x-transition class="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-500/50 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-2xl">
+      <h3 class="text-lg sm:text-xl font-black text-amber-400" x-text="t('pinModalTitle')"></h3>
+      <p class="text-sm sm:text-base text-slate-300" x-text="t('pinModalDesc')"></p>
+      <input type="password"
+             x-model="pinInput"
+             @keydown.enter="verifyAdminPin()"
+             maxlength="24"
+             autocomplete="off"
+             :placeholder="t('pinPlaceholder')"
+             class="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-xl px-4 py-3 text-lg font-mono tracking-widest text-white outline-none">
+      <p x-show="pinError" class="text-sm font-bold text-rose-400" x-text="t('pinWrong')"></p>
+      <div class="flex flex-wrap justify-end gap-2 pt-2">
+        <button type="button" @click="pinModalOpen = false; pinInput = ''; pinError = false" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-bold text-slate-200" x-text="t('cancelBtn')"></button>
+        <button type="button" @click="verifyAdminPin()" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-sm font-black text-white" x-text="t('unlockBtn')"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. VISTA TRABAJADOR (10 EJERCICIOS W1-W10 CON 8 MANDOS PROGRESIVOS ÚNICOS C/U) -->
+  <section x-show="view === 'worker'" class="space-y-6 relative z-10">
+    <div class="bg-slate-900 border-2 border-cyan-500/40 rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-5">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 flex-1 min-w-0">
+        <div class="breath-circle shrink-0 text-center mx-auto sm:mx-0"
+             :class="breathingActive ? (breathPhase === 'inhale' ? 'breath-inhale' : (breathPhase === 'hold' ? 'breath-hold' : 'breath-exhale')) : ''">
+          <div>
+            <div class="text-lg sm:text-xl font-black text-white" x-text="breathTimer + 's'"></div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-200"
+                 x-text="phaseLabel(breathPhase)"></div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-mono font-black px-2.5 py-1 rounded-lg bg-cyan-950 text-cyan-300 border border-cyan-500/40"
+                  x-text="currentWorkerExercise().id + ' • ' + currentWorkerExercise().title[lang] + ' (' + (currentStepIndex('worker') + 1) + '/8)'"></span>
+            <button type="button"
+                    @click="voiceGuideEnabled = !voiceGuideEnabled"
+                    :class="voiceGuideEnabled ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/50' : 'bg-slate-800 text-slate-400 border-slate-700'"
+                    class="min-h-[36px] px-3 py-1 rounded-full border text-xs font-extrabold transition">
+              <span x-text="voiceGuideEnabled ? t('voiceOnBtn') : t('voiceOffBtn')"></span>
+            </button>
+          </div>
+          <p class="text-base sm:text-lg text-slate-100 font-semibold"
+             x-text="activeExerciseStep('worker')[lang]"></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button"
+                @click="cycleWorkerBreath()"
+                class="min-h-[44px] px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-xs sm:text-sm font-black uppercase text-cyan-200 transition">
+          🔄 <span x-text="t('nextBreathBtn')"></span>
+        </button>
+        <button type="button"
+                @click="toggleBreathing()"
+                class="min-h-[44px] px-5 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs sm:text-sm font-black uppercase text-white transition"
+                x-text="breathingActive ? t('stopBtn') : t('start45Btn')"></button>
+      </div>
+    </div>
+
+    <!-- Formulario QR + Datos del Trabajador + Checklist OSHA 30 + 8 Fotos Comprimidas -->
+    <div class="bg-slate-900 border-2 rounded-2xl p-4 sm:p-6 space-y-6 transition" :class="currentTheme().border">
+      <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="font-black uppercase text-base sm:text-xl" :class="currentTheme().text">
+            <span x-text="t('activeInspection')"></span>: <span class="text-white" x-text="form.assetId"></span>
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5" x-text="t('oshaSubnote')"></p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs sm:text-sm font-mono font-black px-3 py-2 rounded-xl border" :class="currentTheme().badge" x-text="currentTheme().name[lang] + ' • ' + form.assetType"></span>
+          <button type="button"
+                  @click="clearWorkerFormData()"
+                  class="min-h-[44px] px-4 py-2 rounded-xl bg-rose-700/90 hover:bg-rose-600 text-xs sm:text-sm font-black uppercase text-white transition">
+            🧹 <span x-text="t('workerClearBtn')"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Identificación del Trabajador, Fecha y Hora -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div>
+          <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('workerNameLabel')"></label>
+          <input type="text" x-model="form.worker" :placeholder="t('workerNamePh')" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base text-white">
+        </div>
+        <div>
+          <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('workerIdLabel')"></label>
+          <input type="text" x-model="form.workerId" :placeholder="t('workerIdPh')" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base font-mono uppercase text-white">
+        </div>
+        <div>
+          <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('dateLabel')"></label>
+          <input type="date" x-model="form.date" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base text-white">
+        </div>
+        <div>
+          <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('timeLabel')"></label>
+          <input type="time" x-model="form.time" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base text-white">
+        </div>
+      </div>
+
+      <!-- ID del Equipo editable -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('assetIdLabel')"></label>
+          <input type="text" x-model="form.assetId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-base font-mono uppercase text-white">
+        </div>
+        <div class="flex items-end">
+          <div class="w-full bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-slate-300">
+            <span x-text="t('statusSummaryPrefix')"></span>
+            <span class="font-black" :class="hasCurrentFail() ? 'text-rose-400' : 'text-emerald-400'" x-text="hasCurrentFail() ? t('statusFailDetected') : t('statusAllOk')"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Checklist OSHA 30 con resaltado rojo en fallos y explicación bilingüe al tocar -->
+      <div class="space-y-3">
+        <p class="text-sm sm:text-base font-black text-slate-200 uppercase tracking-wide" x-text="t('checklistHeading')"></p>
+        <template x-for="(item, i) in form.checklist" :key="i">
+          <div :class="item.status === 'FAIL' ? 'bg-rose-950/55 border-2 border-rose-500 text-rose-100' : 'bg-slate-950 border border-slate-800 text-slate-100'"
+               class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-2xl transition">
+            <div class="space-y-1.5 flex-1 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-mono font-black px-2 py-1 rounded bg-slate-800 text-slate-300" x-text="item.ref"></span>
+                <span @click="item.showRule = !item.showRule"
+                      :class="item.status === 'FAIL' ? 'text-rose-200' : ''"
+                      class="osha-kw text-base sm:text-lg font-bold"
+                      x-text="item[lang]"></span>
+                <span @click="item.showRule = !item.showRule" class="text-xs text-amber-400 font-bold cursor-pointer py-1">ℹ️ OSHA</span>
+              </div>
+
+              <!-- Explicación Bilingüe OSHA al tocar la sombra amarilla -->
+              <div x-show="item.showRule" x-transition
+                   class="bg-amber-950/70 border-l-4 border-amber-400 rounded-xl p-3 text-sm space-y-1 mt-1">
+                <p class="text-amber-200 font-semibold">🇪🇸 <span x-text="item.ruleEs"></span></p>
+                <p class="text-sky-200 italic">🇺🇸 <span x-text="item.ruleEn"></span></p>
+              </div>
+
+              <p x-show="item.status === 'FAIL'" class="text-sm font-black text-rose-400 uppercase" x-text="t('itemFailHint')"></p>
+            </div>
+            <div class="flex gap-2 shrink-0">
+              <button type="button"
+                      @click="item.status = 'OK'"
+                      :class="item.status === 'OK' ? 'bg-emerald-600 text-white ring-2 ring-emerald-300' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'"
+                      class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-black uppercase transition"
+                      x-text="t('btnOk')"></button>
+              <button type="button"
+                      @click="item.status = 'FAIL'"
+                      :class="item.status === 'FAIL' ? 'bg-rose-600 text-white ring-2 ring-rose-300' : 'bg-slate-800 text-slate-300 hover:bg-slate-950'"
+                      class="min-h-[44px] px-4 py-2 rounded-xl text-sm font-black uppercase transition"
+                      x-text="t('btnFail')"></button>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Observaciones / Detalle de Falla -->
+      <div>
+        <label class="block text-xs sm:text-sm font-bold text-slate-300 mb-1" x-text="t('notesLabel')"></label>
+        <input type="text" x-model="form.notes" :placeholder="t('notesPh')"
+               :class="hasCurrentFail() ? 'border-rose-500/80 bg-rose-950/20' : 'border-slate-700 bg-slate-950'"
+               class="w-full border-2 rounded-xl px-4 py-3 text-base text-white">
+      </div>
+
+      <!-- 8 Ranuras de Fotos Siempre Comprimidas -->
+      <div>
+        <p class="text-sm sm:text-base font-extrabold text-slate-200 mb-2.5">
+          <span x-text="t('photosLabel')"></span> (<span class="text-amber-300" x-text="form.photos.filter(Boolean).length"></span>/8)
+        </p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <template x-for="(photo, idx) in form.photos" :key="idx">
+            <div class="bg-slate-950 border-2 border-dashed border-slate-700 rounded-2xl p-2.5 text-center">
+              <template x-if="!photo">
+                <label class="cursor-pointer flex flex-col items-center justify-center min-h-[96px] h-24 text-sm font-bold text-slate-300 hover:text-white">
+                  <span>+ <span x-text="t('photoSlot')"></span> <span x-text="idx + 1"></span></span>
+                  <input type="file" accept="image/*" capture="environment" class="hidden" @change="compressImage($event, idx)">
+                </label>
+              </template>
+              <template x-if="photo">
+                <div class="relative">
+                  <img :src="photo" class="w-full h-24 object-cover rounded-xl">
+                  <button type="button" @click="form.photos[idx] = null" class="absolute top-1.5 right-1.5 min-h-[32px] min-w-[32px] bg-rose-600 hover:bg-rose-500 text-white text-xs font-black px-2 py-0.5 rounded-full">✕</button>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Confirmación Verde Directa (Sin Preguntas ni Alertas) -->
+      <div x-show="submittedBanner"
+           x-transition
+           class="bg-emerald-900/75 border-2 border-emerald-400 text-emerald-100 rounded-2xl px-4 py-3.5 text-base sm:text-lg font-black flex items-center justify-between gap-3">
+        <span>✅ <span x-text="t('sentOkBanner')"></span></span>
+        <span class="text-xs sm:text-sm uppercase bg-emerald-500 text-slate-950 px-2.5 py-1 rounded-lg font-black">OK</span>
+      </div>
+
+      <button type="button" @click="submitToCommand()" class="w-full min-h-[48px] py-3.5 sm:py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 font-black text-base sm:text-lg uppercase text-white shadow-lg transition" x-text="t('submitBtn')"></button>
+    </div>
+  </section>
+
+  <!-- 2. VISTA CENTRO DE MANDO (PROTEGIDA CON CONTRASEÑA + 6 EJERCICIOS M1-M6 CON 8 MANDOS PROGRESIVOS ÚNICOS C/U) -->
+  <section x-show="view === 'admin' && adminAuthenticated" class="space-y-6 relative z-10">
+    <!-- Respiración Exclusiva del Centro de Mando -->
+    <div class="bg-slate-900 border-2 border-amber-500/40 rounded-2xl p-4 sm:p-6 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-5">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6 flex-1 min-w-0">
+        <div class="breath-circle shrink-0 text-center mx-auto sm:mx-0"
+             :class="breathingActive ? (breathPhase === 'inhale' ? 'breath-inhale' : (breathPhase === 'hold' ? 'breath-hold' : 'breath-exhale')) : ''">
+          <div>
+            <div class="text-lg sm:text-xl font-black text-white" x-text="breathTimer + 's'"></div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-200"
+                 x-text="phaseLabel(breathPhase)"></div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5 min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-mono font-black px-2.5 py-1 rounded-lg bg-amber-950 text-amber-300 border border-amber-500/40"
+                  x-text="currentAdminExercise().id + ' • ' + currentAdminExercise().title[lang] + ' (' + (currentStepIndex('admin') + 1) + '/8)'"></span>
+            <button type="button"
+                    @click="voiceGuideEnabled = !voiceGuideEnabled"
+                    :class="voiceGuideEnabled ? 'bg-amber-500/20 text-amber-200 border-amber-400/50' : 'bg-slate-800 text-slate-400 border-slate-700'"
+                    class="min-h-[36px] px-3 py-1 rounded-full border text-xs font-extrabold transition">
+              <span x-text="voiceGuideEnabled ? t('voiceOnBtn') : t('voiceOffBtn')"></span>
+            </button>
+          </div>
+          <p class="text-base sm:text-lg text-slate-100 font-semibold"
+             x-text="activeExerciseStep('admin')[lang]"></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button type="button"
+                @click="cycleAdminBreath()"
+                class="min-h-[44px] px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-xs sm:text-sm font-black uppercase text-amber-200 transition">
+          🔄 <span x-text="t('nextBreathBtn')"></span>
+        </button>
+        <button type="button"
+                @click="toggleBreathing()"
+                class="min-h-[44px] px-5 py-3 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs sm:text-sm font-black uppercase text-white transition"
+                x-text="breathingActive ? t('stopBtn') : t('start45Btn')"></button>
+      </div>
+    </div>
+
+    <!-- Encabezado y Acciones Principales del Mando -->
+    <div class="bg-slate-900 border-2 border-amber-500/40 rounded-2xl p-4 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="space-y-1 min-w-0 flex-1">
+          <h2 class="font-black text-amber-400 uppercase text-lg sm:text-xl" x-text="t('adminTitle')"></h2>
+          <p class="text-sm sm:text-base text-slate-300" x-text="t('adminDesc')"></p>
+          <p class="text-xs sm:text-sm font-mono text-cyan-300 pt-1">
+            ⏱️ <span x-text="t('autoWipeLabel')"></span>: <strong x-text="formatRemainingTime()"></strong>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap gap-2.5">
+          <button type="button" @click="downloadMasterPDF()" class="min-h-[44px] px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-xs sm:text-sm uppercase text-white shadow-lg transition">
+            📄 <span x-text="t('downloadPdfBtn')"></span> (<span x-text="logs.length"></span>)
+          </button>
+
+          <button type="button" @click="clearPdfsOnly()" class="min-h-[44px] px-4 py-3 rounded-xl bg-amber-600/90 hover:bg-amber-500 font-black text-xs sm:text-sm uppercase text-white transition">
+            🗑️ <span x-text="t('clearPdfBtn')"></span> (<span x-text="generatedPdfs.length"></span>)
+          </button>
+
+          <button type="button" @click="clearAllData()" class="min-h-[44px] px-4 py-3 rounded-xl bg-rose-700 hover:bg-rose-600 font-black text-xs sm:text-sm uppercase text-white transition">
+            🧹 <span x-text="t('clearAllDataBtn')"></span>
+          </button>
+
+          <button type="button" @click="lockAdmin()" class="min-h-[44px] px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 font-black text-xs sm:text-sm uppercase text-slate-200 transition">
+            🔒 <span x-text="t('lockBtn')"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Cambio de Contraseña Exclusivo del Puesto de Mando -->
+      <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center gap-3">
+        <span class="text-sm font-extrabold text-amber-300" x-text="t('changePinLabel')"></span>
+        <input type="password" x-model="newPinInput" autocomplete="new-password" :placeholder="t('newPinPh')" class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm sm:text-base font-mono text-white w-48">
+        <button type="button" @click="updateAdminPin()" class="min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-black text-white" x-text="t('savePinBtn')"></button>
+        <span x-show="pinSavedMsg" class="text-sm font-bold text-emerald-400" x-text="t('pinSavedMsg')"></span>
+      </div>
+
+      <!-- GUÍA EXCLUSIVA DEL CENTRO DE MANDO (CON SOMBRAS AMARILLAS CLICABLES) -->
+      <div class="pt-4 border-t border-slate-800 space-y-2.5">
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <p class="text-sm sm:text-base font-black text-amber-300 uppercase" x-text="t('cmdGuideTitle')"></p>
+          <span class="text-xs text-slate-400" x-text="t('cmdGuideTapHint')"></span>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <template x-for="tip in adminHelpItems" :key="tip.key">
+            <span @click="activeAdminHelp = (activeAdminHelp === tip.key ? null : tip.key)"
+                  :class="activeAdminHelp === tip.key ? 'ring-2 ring-amber-300' : ''"
+                  class="osha-kw text-xs sm:text-sm font-bold"
+                  x-text="tip[lang].label"></span>
+          </template>
+        </div>
+
+        <template x-for="tip in adminHelpItems" :key="'desc-' + tip.key">
+          <div x-show="activeAdminHelp === tip.key" x-transition
+               class="bg-amber-950/70 border-l-4 border-amber-400 rounded-xl p-3 text-sm space-y-1">
+            <p class="text-amber-200 font-semibold">🇪🇸 <span x-text="tip.es.desc"></span></p>
+            <p class="text-sky-200 italic">🇺🇸 <span x-text="tip.en.desc"></span></p>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Historial de PDFs Madres Generados (con botón para borrar PDFs) -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base sm:text-lg font-black text-emerald-400 uppercase" x-text="t('pdfHistoryTitle')"></h3>
+        <span class="text-xs sm:text-sm font-mono text-slate-400" x-text="generatedPdfs.length + ' PDF(s)'"></span>
+      </div>
+      <template x-if="generatedPdfs.length === 0">
+        <p class="text-sm sm:text-base text-slate-400 py-3" x-text="t('noPdfsMsg')"></p>
+      </template>
+      <div class="space-y-2">
+        <template x-for="pdf in generatedPdfs" :key="pdf.id">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-sm sm:text-base">
+            <div>
+              <span class="font-mono font-bold text-amber-300" x-text="pdf.filename"></span>
+              <span class="text-slate-400 ml-2" x-text="'(' + pdf.reportCount + ' ' + t('reportsWord') + ' • ' + pdf.createdAt + ')'"></span>
+            </div>
+            <button type="button" @click="removeSinglePdf(pdf.id)" class="min-h-[38px] px-3 py-1 rounded-lg bg-slate-900 hover:bg-rose-950 text-xs sm:text-sm font-black text-rose-400 hover:text-rose-300 uppercase" x-text="t('deleteSingleBtn')"></button>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Lista de Reportes Recibidos por Trabajador y Equipo -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <h3 class="text-base sm:text-lg font-black text-white uppercase" x-text="t('reportsListTitle')"></h3>
+
+      <template x-if="logs.length === 0">
+        <p class="text-sm sm:text-base text-slate-400 text-center py-8" x-text="t('noLogsMsg')"></p>
+      </template>
+
+      <div class="space-y-3.5">
+        <template x-for="log in sortedLogs()" :key="log.id">
+          <div :class="log.hasDefect ? 'bg-rose-950/35 border-2 border-rose-500/80' : 'bg-slate-950 border-2 ' + (themes[log.assetType]?.border || 'border-slate-800')"
+               class="rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-black px-2.5 py-1 rounded-lg border" :class="themes[log.assetType]?.badge || 'bg-slate-800 text-slate-200 border-slate-700'" x-text="(themes[log.assetType]?.name[lang] || log.assetType) + ' • ' + log.assetId"></span>
+                  <span class="font-black text-white text-base sm:text-lg" x-text="log.worker"></span>
+                  <span class="text-xs sm:text-sm font-mono bg-slate-800 text-slate-200 px-2 py-0.5 rounded" x-text="'ID: ' + log.workerId"></span>
+                </div>
+                <p class="text-xs sm:text-sm text-slate-300 font-mono" x-text="t('dateLabel') + ': ' + log.date + '  |  ' + t('timeLabel') + ': ' + log.time"></p>
+              </div>
+
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <span class="text-xs sm:text-sm font-mono text-slate-300" x-text="log.photos.length + ' ' + t('photosCountSuffix')"></span>
+                <span :class="log.hasDefect ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'"
+                      class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black uppercase"
+                      x-text="log.hasDefect ? t('badgeFail') : t('badgeOk')"></span>
+              </div>
+            </div>
+
+            <!-- Ítems del reporte (los fallos resaltados en ROJO) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm">
+              <template x-for="(c, idx) in log.checklist" :key="idx">
+                <div :class="c.status === 'FAIL' ? 'bg-rose-900/60 border border-rose-500 text-rose-100 font-bold' : 'bg-slate-900/90 border border-slate-800 text-slate-300'"
+                     class="px-3 py-2 rounded-xl flex items-center justify-between gap-2">
+                  <span><strong class="font-mono text-xs mr-1" x-text="c.ref"></strong><span x-text="c[lang]"></span></span>
+                  <span :class="c.status === 'FAIL' ? 'text-rose-300 font-black' : 'text-emerald-400 font-bold'" x-text="c.status === 'FAIL' ? t('btnFail') : t('btnOk')"></span>
+                </div>
+              </template>
+            </div>
+
+            <p x-show="log.notes" :class="log.hasDefect ? 'text-rose-200 font-semibold' : 'text-slate-300'" class="text-sm sm:text-base">
+              <strong x-text="t('notesLabel') + ': '"></strong><span x-text="log.notes"></span>
+            </p>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const STORAGE_KEY = 'smartcargo_safetyhub_state_v2';
+    const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+
+    function previewApp() {
+      return {
+        lang: 'es',
+        showGuide: false,
+        view: 'worker',
+        adminAuthenticated: false,
+        pinModalOpen: false,
+        pinInput: '',
+        pinError: false,
+        adminPin: '1234',
+        newPinInput: '',
+        pinSavedMsg: false,
+        submittedBanner: false,
+        bannerTimeout: null,
+        activeAdminHelp: null,
+
+        workerBreathIdx: 0,
+        adminBreathIdx: 0,
+        breathingActive: false,
+        breathTimer: 45,
+        breathPhase: 'inhale',
+        breathStepIdx: 0,
+        breathInterval: null,
+        voiceGuideEnabled: true,
+
+        sessionStartMs: Date.now(),
+        remainingMs: TWO_HOURS_MS,
+        wipeInterval: null,
+
+        logs: [],
+        generatedPdfs: [],
+
+        // =========================================================================
+        // 10 EJERCICIOS PARA TRABAJADORES (45s = 8 MANDOS PROGRESIVOS ÚNICOS C/U)
+        // =========================================================================
+        workerExercises: [
+          {
+            id: 'W1',
+            title: { es: '1. Escaneo Visual y Control FOD', en: '1. Visual Scan & FOD Control' },
+            steps: [
+              { phase: 'inhale', es: '1. Detente en tu puesto y toma aire profundo por la nariz.', en: '1. Stop at your station and take a deep breath in.' },
+              { phase: 'hold',   es: '2. Sostén el aire y mira el piso buscando objetos sueltos.', en: '2. Hold your breath and scan the floor for loose debris.' },
+              { phase: 'exhale', es: '3. Exhala lento mientras ubicas las salidas de emergencia.', en: '3. Exhale slowly while locating emergency exits.' },
+              { phase: 'inhale', es: '4. Inhala de nuevo y revisa que no haya derrames cerca.', en: '4. Inhale again and check for any spills nearby.' },
+              { phase: 'hold',   es: '5. Mantén el aire y verifica la altura sobre tu cabeza.', en: '5. Hold your breath and check overhead clearance.' },
+              { phase: 'exhale', es: '6. Suelta el aire y despeja cualquier obstáculo en tu ruta.', en: '6. Breathe out and clear any obstacle in your path.' },
+              { phase: 'inhale', es: '7. Última toma de aire fresca para activar tu enfoque.', en: '7. Final fresh breath in to lock in your focus.' },
+              { phase: 'exhale', es: '8. Exhala firme: área verificada, listo para operar seguro.', en: '8. Exhale firmly: area verified, ready to operate safely.' }
+            ]
+          },
+          {
+            id: 'W2',
+            title: { es: '2. Chequeo Integral de EPP', en: '2. Full PPE Readiness Check' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala profundo y endereza tu postura corporal.', en: '1. Inhale deeply and straighten your posture.' },
+              { phase: 'hold',   es: '2. Sostén el aire y confirma que tu chaleco esté cerrado.', en: '2. Hold and confirm your high-vis vest is zipped.' },
+              { phase: 'exhale', es: '3. Exhala suave mientras revisas el ajuste de tus guantes.', en: '3. Exhale gently while checking your glove fit.' },
+              { phase: 'inhale', es: '4. Toma aire y siente el apoyo firme de tus botas.', en: '4. Breathe in and feel the solid grip of your safety boots.' },
+              { phase: 'hold',   es: '5. Retén el aire y verifica protección visual y auditiva.', en: '5. Hold and verify your eye and hearing protection.' },
+              { phase: 'exhale', es: '6. Suelta el aire y elimina cualquier prenda suelta.', en: '6. Breathe out and secure any loose clothing.' },
+              { phase: 'inhale', es: '7. Respira hondo llenando de energía todo tu cuerpo.', en: '7. Breathe deep filling your entire body with energy.' },
+              { phase: 'exhale', es: '8. Exhala completo: equipo puesto, protección al cien.', en: '8. Exhale fully: gear is on, protection at one hundred.' }
+            ]
+          },
+          {
+            id: 'W3',
+            title: { es: '3. Freno a la Prisa Operativa', en: '3. Stopping Operational Rush' },
+            steps: [
+              { phase: 'inhale', es: '1. Toma aire en cuatro tiempos y baja las revoluciones.', en: '1. Breathe in for four counts and slow your pace down.' },
+              { phase: 'hold',   es: '2. Sostén el aire: la prisa es la causa número uno de errores.', en: '2. Hold: rushing is the number one cause of mistakes.' },
+              { phase: 'exhale', es: '3. Exhala largo y suelta la presión del reloj.', en: '3. Exhale long and release the pressure of the clock.' },
+              { phase: 'inhale', es: '4. Inhala calma y decide hacer un solo paso a la vez.', en: '4. Inhale calm and commit to one step at a time.' },
+              { phase: 'hold',   es: '5. Mantén el aire y visualiza la maniobra sin afán.', en: '5. Hold your breath and visualize the move without haste.' },
+              { phase: 'exhale', es: '6. Suelta el aire relajando el cuello y la mandíbula.', en: '6. Breathe out relaxing your neck and unclenching your jaw.' },
+              { phase: 'inhale', es: '7. Inhala control total sobre tus manos y tus pies.', en: '7. Inhale full control over your hands and feet.' },
+              { phase: 'exhale', es: '8. Exhala con seguridad: ritmo constante, cero accidentes.', en: '8. Exhale with confidence: steady pace, zero accidents.' }
+            ]
+          },
+          {
+            id: 'W4',
+            title: { es: '4. Alerta de Tráfico y Puntos Ciegos', en: '4. Traffic & Blind Spot Alert' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala y activa tu radar auditivo en el almacén.', en: '1. Inhale and switch on your hearing radar in the warehouse.' },
+              { phase: 'hold',   es: '2. Sostén el aire y escucha bocinas o alarmas de reversa.', en: '2. Hold and listen for horns or backup alarms.' },
+              { phase: 'exhale', es: '3. Exhala mientras giras la cabeza mirando a tu izquierda.', en: '3. Exhale while turning your head to check your left.' },
+              { phase: 'inhale', es: '4. Toma aire y revisa ahora tu ángulo muerto derecho.', en: '4. Breathe in and check your right blind spot now.' },
+              { phase: 'hold',   es: '5. Retén el aire y ubica dónde están los peatones.', en: '5. Hold your breath and locate nearby pedestrians.' },
+              { phase: 'exhale', es: '6. Suelta el aire respetando las líneas amarillas de paso.', en: '6. Breathe out respecting all yellow pedestrian walkways.' },
+              { phase: 'inhale', es: '7. Inhala atención plena para hacer contacto visual.', en: '7. Inhale full awareness to make eye contact.' },
+              { phase: 'exhale', es: '8. Exhala listo: nunca te muevas si no ves claro.', en: '8. Exhale ready: never move unless your view is clear.' }
+            ]
+          },
+          {
+            id: 'W5',
+            title: { es: '5. Protección de Espalda y Levantamiento', en: '5. Back Protection & Safe Lifting' },
+            steps: [
+              { phase: 'inhale', es: '1. Toma aire profundo y separa tus pies al ancho de hombros.', en: '1. Take a deep breath and set feet shoulder-width apart.' },
+              { phase: 'hold',   es: '2. Sostén el aire y activa los músculos de tu abdomen.', en: '2. Hold your breath and brace your core muscles.' },
+              { phase: 'exhale', es: '3. Exhala bajando los hombros lejos de tus orejas.', en: '3. Exhale dropping your shoulders away from your ears.' },
+              { phase: 'inhale', es: '4. Inhala y recuerda doblar rodillas, nunca la cintura.', en: '4. Inhale and remember to bend knees, never your waist.' },
+              { phase: 'hold',   es: '5. Retén el aire y calcula el peso antes de levantar.', en: '5. Hold and test the load weight before lifting.' },
+              { phase: 'exhale', es: '6. Suelta el aire manteniendo la carga pegada al cuerpo.', en: '6. Breathe out keeping the load close to your body.' },
+              { phase: 'inhale', es: '7. Respira hondo evitando girar el tronco con peso.', en: '7. Breathe deep avoiding twisting your torso under load.' },
+              { phase: 'exhale', es: '8. Exhala fuerte: cuida tu columna hoy y siempre.', en: '8. Exhale strong: protect your spine today and always.' }
+            ]
+          },
+          {
+            id: 'W6',
+            title: { es: '6. Recarga contra Fatiga y Sueño', en: '6. Fatigue & Drowsiness Reset' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala rápido y profundo para despertar el cerebro.', en: '1. Inhale briskly and deeply to wake up your brain.' },
+              { phase: 'hold',   es: '2. Sostén el aire tres segundos enviando oxígeno arriba.', en: '2. Hold for three seconds sending oxygen to your mind.' },
+              { phase: 'exhale', es: '3. Exhala por la boca sacando el cansancio acumulado.', en: '3. Exhale through your mouth releasing built-up fatigue.' },
+              { phase: 'inhale', es: '4. Toma aire fresco y abre bien los ojos enfocando lejos.', en: '4. Breathe in fresh air and open your eyes focusing far.' },
+              { phase: 'hold',   es: '5. Mantén el aire y mueve los dedos de manos y pies.', en: '5. Hold and wiggle your fingers and toes to boost flow.' },
+              { phase: 'exhale', es: '6. Suelta el aire enderezando la cabeza con firmeza.', en: '6. Breathe out lifting your head with renewed alertness.' },
+              { phase: 'inhale', es: '7. Última carga máxima de oxígeno puro en tus pulmones.', en: '7. Final maximum charge of pure oxygen in your lungs.' },
+              { phase: 'exhale', es: '8. Exhala con energía: mente despiera, reflejos activos.', en: '8. Exhale with energy: sharp mind, active reflexes.' }
+            ]
+          },
+          {
+            id: 'W7',
+            title: { es: '7. Cuidado de Manos y Puntos de Pellizco', en: '7. Hand Safety & Pinch Points' },
+            steps: [
+              { phase: 'inhale', es: '1. Toma aire suave y observa tus diez dedos.', en: '1. Breathe in gently and look at all ten fingers.' },
+              { phase: 'hold',   es: '2. Sostén el aire: tus manos son tu herramienta principal.', en: '2. Hold: your hands are your most valuable tools.' },
+              { phase: 'exhale', es: '3. Exhala y aleja las manos de cadenas, rodillos y puertas.', en: '3. Exhale and keep hands clear of chains, rollers, and doors.' },
+              { phase: 'inhale', es: '4. Inhala y revisa bordes filosos o flejes metálicos.', en: '4. Inhale and check for sharp edges or metal strapping.' },
+              { phase: 'hold',   es: '5. Retén el aire y planea dónde colocarás cada agarre.', en: '5. Hold and plan where you will place each grip.' },
+              { phase: 'exhale', es: '6. Suelta el aire soltando tensión innecesaria en muñecas.', en: '6. Breathe out releasing tight tension in your wrists.' },
+              { phase: 'inhale', es: '7. Respira hondo asegurando un agarre firme y seco.', en: '7. Breathe deep ensuring a firm, dry, controlled grip.' },
+              { phase: 'exhale', es: '8. Exhala seguro: nunca metas la mano donde no ves.', en: '8. Exhale safe: never reach into blind spaces.' }
+            ]
+          },
+          {
+            id: 'W8',
+            title: { es: '8. Control de Calor e Hidratación (Miami)', en: '8. Heat Stress & Hydration Check' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala lento y siente la temperatura de tu cuerpo.', en: '1. Inhale slowly and notice your body temperature.' },
+              { phase: 'hold',   es: '2. Sostén el aire y evalúa si sientes mareo o sed.', en: '2. Hold and check for any dizziness or thirst.' },
+              { phase: 'exhale', es: '3. Exhala largo liberando el calor interno por la boca.', en: '3. Exhale long releasing internal heat through your mouth.' },
+              { phase: 'inhale', es: '4. Toma aire fresco y recuerda beber agua cada veinte minutos.', en: '4. Breathe in cool air and drink water every twenty minutes.' },
+              { phase: 'hold',   es: '5. Retén el aire y ubica la estación de agua más cercana.', en: '5. Hold and locate the nearest hydration station.' },
+              { phase: 'exhale', es: '6. Suelta el aire bajando el ritmo cardíaco con calma.', en: '6. Breathe out lowering your heart rate calmly.' },
+              { phase: 'inhale', es: '7. Inhala frescura y mantén tu mente despejada.', en: '7. Inhale coolness and keep your mind crystal clear.' },
+              { phase: 'exhale', es: '8. Exhala tranquilo: hidrátate a tiempo y cuida tu salud.', en: '8. Exhale calm: hydrate on time and protect your health.' }
+            ]
+          },
+          {
+            id: 'W9',
+            title: { es: '9. Protocolo Detente - Piensa - Actúa', en: '9. Stop - Think - Act Protocol' },
+            steps: [
+              { phase: 'inhale', es: '1. Detente por completo y toma aire profundo.', en: '1. Come to a complete stop and take a deep breath.' },
+              { phase: 'hold',   es: '2. Sostén el aire y pregúntate: ¿qué puede salir mal?', en: '2. Hold your breath and ask: what could go wrong?' },
+              { phase: 'exhale', es: '3. Exhala descartando cualquier atajo peligroso.', en: '3. Exhale discarding any dangerous shortcut.' },
+              { phase: 'inhale', es: '4. Inhala y confirma que conoces el procedimiento exacto.', en: '4. Inhale and confirm you know the exact procedure.' },
+              { phase: 'hold',   es: '5. Retén el aire: si tienes duda, pregunta al supervisor.', en: '5. Hold: if in doubt, stop and ask your supervisor.' },
+              { phase: 'exhale', es: '6. Suelta el aire con total claridad de lo que vas a hacer.', en: '6. Breathe out with total clarity of your next action.' },
+              { phase: 'inhale', es: '7. Respira hondo activando tu compromiso con la seguridad.', en: '7. Breathe deep activating your commitment to safety.' },
+              { phase: 'exhale', es: '8. Exhala y actúa: detente, piensa y ejecuta bien.', en: '8. Exhale and act: stop, think, and execute right.' }
+            ]
+          },
+          {
+            id: 'W10',
+            title: { es: '10. Recta Final y Cierre de Turno', en: '10. Final Stretch & Safe Shift Close' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala profundo reconociendo el esfuerzo de hoy.', en: '1. Inhale deeply acknowledging your hard work today.' },
+              { phase: 'hold',   es: '2. Sostén el aire: la mayoría de accidentes pasan al final.', en: '2. Hold: most accidents happen near the end of a shift.' },
+              { phase: 'exhale', es: '3. Exhala y renueva tu atención para cerrar sin fallos.', en: '3. Exhale and renew your focus to finish error-free.' },
+              { phase: 'inhale', es: '4. Toma aire y verifica que equipos queden estacionados bien.', en: '4. Breathe in and ensure equipment is parked properly.' },
+              { phase: 'hold',   es: '5. Retén el aire y confirma frenos puestos y llaves fuera.', en: '5. Hold and confirm brakes are set and keys removed.' },
+              { phase: 'exhale', es: '6. Suelta el aire dejando tu área limpia y ordenada.', en: '6. Breathe out leaving your work zone clean and orderly.' },
+              { phase: 'inhale', es: '7. Última respiración profunda pensando en tu familia.', en: '7. Final deep breath thinking of your family at home.' },
+              { phase: 'exhale', es: '8. Exhala orgulloso: turno seguro, regreso sano a casa.', en: '8. Exhale proud: safe shift, heading home healthy.' }
+            ]
+          }
+        ],
+
+        // =========================================================================
+        // 6 EJERCICIOS PARA CENTRO DE MANDO (45s/60s = 8 MANDOS PROGRESIVOS ÚNICOS)
+        // =========================================================================
+        adminExercises: [
+          {
+            id: 'M1',
+            title: { es: '1. Claridad Táctica y Prioridades', en: '1. Tactical Clarity & Priorities' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala profundo y toma distancia mental del ruido.', en: '1. Inhale deeply and step back mentally from the noise.' },
+              { phase: 'hold',   es: '2. Sostén el aire y separa lo urgente de lo secundario.', en: '2. Hold and separate urgent issues from secondary tasks.' },
+              { phase: 'exhale', es: '3. Exhala lento soltando la sobrecarga de información.', en: '3. Exhale slowly releasing information overload.' },
+              { phase: 'inhale', es: '4. Toma aire y define la prioridad número uno de seguridad.', en: '4. Breathe in and define your number one safety priority.' },
+              { phase: 'hold',   es: '5. Retén el aire y asigna al responsable correcto.', en: '5. Hold your breath and assign the right owner.' },
+              { phase: 'exhale', es: '6. Suelta el aire delegando con confianza y precisión.', en: '6. Breathe out delegating with confidence and precision.' },
+              { phase: 'inhale', es: '7. Respira hondo enfocando tu visión global de operación.', en: '7. Breathe deep focusing your overall operational view.' },
+              { phase: 'exhale', es: '8. Exhala firme: mando claro, equipo alineado.', en: '8. Exhale firmly: clear command, aligned team.' }
+            ]
+          },
+          {
+            id: 'M2',
+            title: { es: '2. Control bajo Presión y Crisis', en: '2. Composure Under Crisis Pressure' },
+            steps: [
+              { phase: 'inhale', es: '1. Toma aire en cuatro tiempos y estabiliza tu pulso.', en: '1. Breathe in for four counts and steady your heart rate.' },
+              { phase: 'hold',   es: '2. Sostén el aire: el equipo refleja la calma del líder.', en: '2. Hold: the crew mirrors the calmness of its leader.' },
+              { phase: 'exhale', es: '3. Exhala firme eliminando cualquier señal de pánico.', en: '3. Exhale firmly removing any trace of panic.' },
+              { phase: 'inhale', es: '4. Inhala objetividad para analizar solo hechos reales.', en: '4. Inhale objectivity to assess verified facts only.' },
+              { phase: 'hold',   es: '5. Mantén el aire y verifica primero la seguridad humana.', en: '5. Hold and verify human safety above all else.' },
+              { phase: 'exhale', es: '6. Suelta el aire con voz serena y tono de control.', en: '6. Breathe out with a calm voice and steady tone.' },
+              { phase: 'inhale', es: '7. Respira hondo reafirmando tu dominio de la situación.', en: '7. Breathe deep reaffirming your command of the situation.' },
+              { phase: 'exhale', es: '8. Exhala seguro: bajo presión, decides con cabeza fría.', en: '8. Exhale confident: under pressure, you lead cool-headed.' }
+            ]
+          },
+          {
+            id: 'M3',
+            title: { es: '3. Escucha Activa y Comunicación', en: '3. Active Listening & Clear Orders' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala y silencia tu mente antes de responder.', en: '1. Inhale and quiet your mind before responding.' },
+              { phase: 'hold',   es: '2. Sostén el aire y escucha el reporte completo del piso.', en: '2. Hold and listen to the full report from the floor.' },
+              { phase: 'exhale', es: '3. Exhala dejando de lado juicios apresurados.', en: '3. Exhale setting aside hasty assumptions.' },
+              { phase: 'inhale', es: '4. Toma aire y formula una instrucción corta y directa.', en: '4. Breathe in and frame a short, direct instruction.' },
+              { phase: 'hold',   es: '5. Retén el aire y confirma que el mensaje se entendió.', en: '5. Hold and confirm your message was understood.' },
+              { phase: 'exhale', es: '6. Suelta el aire manteniendo canales abiertos sin fricción.', en: '6. Breathe out keeping communication channels open.' },
+              { phase: 'inhale', es: '7. Respira hondo valorando cada alerta temprana recibida.', en: '7. Breathe deep valuing every early warning received.' },
+              { phase: 'exhale', es: '8. Exhala claro: escuchar bien evita fallos mayores.', en: '8. Exhale clear: listening well prevents major failures.' }
+            ]
+          },
+          {
+            id: 'M4',
+            title: { es: '4. Rigor Normativo y Auditoría OSHA', en: '4. Regulatory Rigor & OSHA Audit' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala profundo y activa tu estándar más alto.', en: '1. Inhale deeply and activate your highest standard.' },
+              { phase: 'hold',   es: '2. Sostén el aire: nunca des por cumplido lo no verificado.', en: '2. Hold: never assume compliance without verification.' },
+              { phase: 'exhale', es: '3. Exhala y revisa que cada equipo fallado esté bloqueado.', en: '3. Exhale and ensure every failed unit is tagged out.' },
+              { phase: 'inhale', es: '4. Toma aire confirmando evidencia fotográfica y firmas.', en: '4. Breathe in confirming photo evidence and sign-offs.' },
+              { phase: 'hold',   es: '5. Retén el aire y anticipa cualquier hallazgo de auditoría.', en: '5. Hold and anticipate any potential audit finding.' },
+              { phase: 'exhale', es: '6. Suelta el aire respaldando la norma sin excepciones.', en: '6. Breathe out enforcing the rule with zero exceptions.' },
+              { phase: 'inhale', es: '7. Respira hondo protegiendo al personal y a la empresa.', en: '7. Breathe deep protecting both staff and company.' },
+              { phase: 'exhale', es: '8. Exhala firme: cumplimiento real al cien por ciento.', en: '8. Exhale firm: real compliance at one hundred percent.' }
+            ]
+          },
+          {
+            id: 'M5',
+            title: { es: '5. Despresurización Mental de Jefatura', en: '5. Leadership Mental Decompression' },
+            steps: [
+              { phase: 'inhale', es: '1. Toma aire lento y suelta la tensión de tus hombros.', en: '1. Breathe in slowly and drop tension from your shoulders.' },
+              { phase: 'hold',   es: '2. Sostén el aire y libera la carga acumulada del turno.', en: '2. Hold and release the accumulated weight of the shift.' },
+              { phase: 'exhale', es: '3. Exhala largo vaciando por completo los pulmones.', en: '3. Exhale long emptying your lungs completely.' },
+              { phase: 'inhale', es: '4. Inhala energía limpia despejando la fatiga mental.', en: '4. Inhale clean energy clearing mental fatigue.' },
+              { phase: 'hold',   es: '5. Mantén el aire y relaja los músculos de la frente.', en: '5. Hold and soften the muscles across your forehead.' },
+              { phase: 'exhale', es: '6. Suelta el aire recuperando tu equilibrio emocional.', en: '6. Breathe out restoring your emotional balance.' },
+              { phase: 'inhale', es: '7. Respira hondo renovando tu paciencia y enfoque.', en: '7. Breathe deep renewing your patience and focus.' },
+              { phase: 'exhale', es: '8. Exhala sereno: mente fresca para liderar mejor.', en: '8. Exhale serene: fresh mind to lead even better.' }
+            ]
+          },
+          {
+            id: 'M6',
+            title: { es: '6. Liderazgo con Ejemplo y Respaldo', en: '6. Leading by Example & Crew Support' },
+            steps: [
+              { phase: 'inhale', es: '1. Inhala y observa el esfuerzo real de tu equipo.', en: '1. Inhale and recognize the real effort of your crew.' },
+              { phase: 'hold',   es: '2. Sostén el aire: la seguridad empieza con tu ejemplo.', en: '2. Hold: safety culture starts with your own example.' },
+              { phase: 'exhale', es: '3. Exhala y corrige conductas con respeto y firmeza.', en: '3. Exhale and correct behaviors with respect and firmness.' },
+              { phase: 'inhale', es: '4. Toma aire y respalda al operador que detiene un riesgo.', en: '4. Breathe in and back any worker who stops a hazard.' },
+              { phase: 'hold',   es: '5. Retén el aire y refuerza la confianza para reportar.', en: '5. Hold and reinforce trust in hazard reporting.' },
+              { phase: 'exhale', es: '6. Suelta el aire construyendo disciplina sin miedo.', en: '6. Breathe out building discipline without fear.' },
+              { phase: 'inhale', es: '7. Respira hondo uniendo productividad y cero daños.', en: '7. Breathe deep uniting productivity with zero harm.' },
+              { phase: 'exhale', es: '8. Exhala orgulloso: gran líder, equipo protegido.', en: '8. Exhale proud: strong leader, protected team.' }
+            ]
+          }
+        ],
+
+        adminHelpItems: [
+          {
+            key: 'pdf',
+            es: {
+              label: '📄 Generar PDF Madre',
+              desc: 'Reúne todos los reportes enviados por los trabajadores en un solo archivo PDF compacto (<30 caracteres en el nombre), ordenado por fecha, hora y trabajador, sin espacios vacíos excesivos y con fallos en rojo.'
+            },
+            en: {
+              label: '📄 Generate Master PDF',
+              desc: 'Combines all submitted worker reports into one compact Master PDF (<30-character filename), sorted by date, time, and worker, with tight spacing and red failure highlights.'
+            }
+          },
+          {
+            key: 'clearPdf',
+            es: {
+              label: '🗑️ Borrar PDFs',
+              desc: 'Limpia únicamente el historial de PDFs generados en pantalla sin eliminar los reportes recibidos de los trabajadores.'
+            },
+            en: {
+              label: '🗑️ Clear PDFs',
+              desc: 'Clears only the generated PDF history list on screen without deleting submitted worker reports.'
+            }
+          },
+          {
+            key: 'clearAll',
+            es: {
+              label: '🧹 Borrar Datos',
+              desc: 'Elimina de inmediato todos los reportes recibidos, fotos, PDFs registrados y reinicia el contador de 2 horas.'
+            },
+            en: {
+              label: '🧹 Clear Data',
+              desc: 'Immediately wipes all submitted reports, photos, recorded PDFs, and resets the 2-hour auto-wipe timer.'
+            }
+          },
+          {
+            key: 'key',
+            es: {
+              label: '🔑 Cambiar Clave',
+              desc: 'Permite únicamente al puesto de mando actualizar la clave de acceso privada para entrar a este panel.'
+            },
+            en: {
+              label: '🔑 Change Key',
+              desc: 'Allows only the command desk to update the private access key required to unlock this panel.'
+            }
+          },
+          {
+            key: 'lock',
+            es: {
+              label: '🔒 Bloquear',
+              desc: 'Cierra la sesión del Centro de Mando y vuelve de inmediato a la Vista Trabajador para proteger la información.'
+            },
+            en: {
+              label: '🔒 Lock',
+              desc: 'Locks the Command Center session and returns immediately to Worker View to protect supervision data.'
+            }
+          },
+          {
+            key: 'wipe',
+            es: {
+              label: '⏱️ Borrado 2 Horas',
+              desc: 'Por seguridad, la información temporal se borra sola al cumplirse 2 horas, uses o no los botones de borrado.'
+            },
+            en: {
+              label: '⏱️ 2-Hour Auto-Wipe',
+              desc: 'For security, temporary session data wipes automatically after 2 hours whether or not manual clear buttons are used.'
+            }
+          }
+        ],
+
+        form: {
+          assetType: 'FORKLIFT_ELEC',
+          assetId: 'FL-E101',
+          worker: '',
+          workerId: '',
+          date: '',
+          time: '',
+          notes: '',
+          checklist: [],
+          photos: [null, null, null, null, null, null, null, null]
+        },
+
+        themes: {
+          FORKLIFT_ELEC: {
+            name: { en: 'Electric Forklift (Class I/II)', es: 'Montacargas Eléctrico' },
+            border: 'border-amber-500/70', text: 'text-amber-400',
+            badge: 'bg-amber-500/20 text-amber-300 border-amber-500/50', rgb: [217, 119, 6]
+          },
+          FORKLIFT_GAS: {
+            name: { en: 'LPG / Gas Forklift (Class IV/V)', es: 'Montacargas Gas / Combustión' },
+            border: 'border-orange-500/70', text: 'text-orange-400',
+            badge: 'bg-orange-500/20 text-orange-300 border-orange-500/50', rgb: [234, 88, 12]
+          },
+          FORKLIFT_HEAVY: {
+            name: { en: 'Heavy Cargo / High-Capacity Lift', es: 'Montacargas Carga Pesada / ULD' },
+            border: 'border-yellow-500/70', text: 'text-yellow-400',
+            badge: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/50', rgb: [202, 138, 4]
+          },
+          EXTINGUISHER: {
+            name: { en: 'Fire Extinguisher (OSHA 1910.157)', es: 'Extintor de Incendios' },
+            border: 'border-rose-500/70', text: 'text-rose-400',
+            badge: 'bg-rose-500/20 text-rose-300 border-rose-500/50', rgb: [225, 29, 72]
+          },
+          SCALE: {
+            name: { en: 'Cargo Scale / Weighing System', es: 'Báscula de Carga' },
+            border: 'border-violet-500/70', text: 'text-violet-400',
+            badge: 'bg-violet-500/20 text-violet-300 border-violet-500/50', rgb: [124, 58, 237]
+          },
+          AREA_PPE: {
+            name: { en: 'Warehouse Zone, Walkways & PPE', es: 'Área de Almacén, Pasillos y EPP' },
+            border: 'border-teal-500/70', text: 'text-teal-400',
+            badge: 'bg-teal-500/20 text-teal-300 border-teal-500/50', rgb: [13, 148, 136]
+          }
+        },
+
+        templates: {
+          FORKLIFT_ELEC: [
+            {
+              ref: '1910.178(g)',
+              en: 'Battery pack locked, cables intact & no acid leaks',
+              es: 'Batería asegurada, cables sin cortes y sin fugas de ácido',
+              ruleEs: 'Qué es: Compartimiento de batería industrial. Debe estar bien trabado, sin cables pelados ni sulfatación. Regla OSHA 1910.178(g): Prohibido operar con batería suelta o fugas corrosivas.',
+              ruleEn: 'What it is: Industrial battery compartment. Must be latched with intact cables and no leaks. OSHA 1910.178(g): Do not operate with unrestrained batteries or acid leaks.'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Deadman pedal, service brakes & parking brake hold',
+              es: 'Pedal de presencia (hombre muerto), frenos y freno de mano',
+              ruleEs: 'Qué es: Sistema de frenado eléctrico y pedal de seguridad. Debe detener el equipo al instante al soltar el pie. Regla OSHA 1910.178(q)(1): Todo equipo con frenos defectuosos debe quedar fuera de servicio.',
+              ruleEn: 'What it is: Electric braking and deadman safety pedal. Must stop immediately when released. OSHA 1910.178(q)(1): Any truck with defective brakes must be removed from service.'
+            },
+            {
+              ref: '1910.178(p)',
+              en: 'Blue pedestrian spotlight, strobe light, horn & backup alarm',
+              es: 'Luz azul peatonal, torreta estroboscópica, bocina y alarma reversa',
+              ruleEs: 'Qué es: Alertas visuales y sonoras (críticas porque el eléctrico es silencioso). Regla OSHA 1910.178(p): Deben funcionar antes de mover carga en pasillos de almacén.',
+              ruleEn: 'What it is: Visual/audible warnings (critical since electric lifts are silent). OSHA 1910.178(p): Must work before operating in warehouse aisles.'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Mast, hydraulic hoses, chains & forks free of cracks',
+              es: 'Mástil, mangueras hidráulicas, cadenas y horquillas sin grietas',
+              ruleEs: 'Qué es: Estructura de elevación. No debe haber goteo hidráulico ni horquillas dobladas. Regla OSHA 1910.178(q)(7): Revisión obligatoria antes de cada turno.',
+              ruleEn: 'What it is: Lifting assembly. No hydraulic drips or bent forks allowed. OSHA 1910.178(q)(7): Mandatory pre-shift inspection required.'
+            }
+          ],
+          FORKLIFT_GAS: [
+            {
+              ref: '1910.178(f)',
+              en: 'Propane (LP) tank strapped, indexing pin locked & no gas odor',
+              es: 'Tanque de gas LP asegurado, pin guía trabado y sin olor a fuga',
+              ruleEs: 'Qué es: Cilindro de gas propano y válvula de acople. La válvula de alivio debe apuntar hacia arriba y sin escarcha ni olor a gas. Regla OSHA 1910.178(f): Cualquier fuga detiene el equipo de inmediato.',
+              ruleEn: 'What it is: LP gas cylinder and coupler valve. Relief valve must point up with no frost or gas odor. OSHA 1910.178(f): Any leak requires immediate shutdown.'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Engine oil, radiator coolant & hydraulic fluid levels/no leaks',
+              es: 'Niveles de aceite, refrigerante y sistema hidráulico sin fugas',
+              ruleEs: 'Qué es: Motor de combustión interna. No debe dejar charcos ni humo excesivo (monóxido de carbono en almacén). Regla OSHA 1910.178(q)(7): Prohibido operar con fugas activas.',
+              ruleEn: 'What it is: Internal combustion engine. No fluid puddles or excessive exhaust smoke indoors. OSHA 1910.178(q)(7): Do not operate with active leaks.'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Exhaust muffler, spark arrestor & overhead guard intact',
+              es: 'Silenciador de escape, parachispas y guarda superior firme',
+              ruleEs: 'Qué es: Sistema de escape y techo protector contra caída de cajas. Regla OSHA 1910.178(e)(1): La guarda superior es obligatoria para proteger al operador.',
+              ruleEn: 'What it is: Exhaust system and overhead falling-object guard. OSHA 1910.178(e)(1): Overhead guard is mandatory to protect the operator.'
+            },
+            {
+              ref: '1910.178(m)',
+              en: 'Seatbelt latches securely & pneumatic/cushion tires intact',
+              es: 'Cinturón de seguridad traba bien y llantas sin cortes profundos',
+              ruleEs: 'Qué es: Retención del operador y neumáticos. Regla OSHA 1910.178(m): El uso de cinturón es obligatorio para evitar aplastamiento en volcaduras.',
+              ruleEn: 'What it is: Operator restraint and tires. OSHA 1910.178(m): Seatbelt use is mandatory to prevent crushing in tip-overs.'
+            }
+          ],
+          FORKLIFT_HEAVY: [
+            {
+              ref: '1910.178(a)',
+              en: 'High-capacity load chart legible (center of gravity & ULD limits)',
+              es: 'Tabla de capacidad legible (centro de gravedad y límite ULD)',
+              ruleEs: 'Qué es: Placa de carga para contenedores aéreos (ULD) o maquinaria pesada. Indica cuánto peso soporta según la altura. Regla OSHA 1910.178(a)(4): Prohibido exceder la capacidad nominal.',
+              ruleEn: 'What it is: Load capacity plate for air cargo ULDs or heavy freight. OSHA 1910.178(a)(4): Never exceed rated load capacity.'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Heavy hydraulic cylinders, side-shifter & fork positioners',
+              es: 'Cilindros hidráulicos pesados, desplazador lateral y posicionador',
+              ruleEs: 'Qué es: Pistones hidráulicos de alta presión que abren/cierran las uñas largas. No deben tener sellos reventados ni caída lenta de carga. Regla OSHA 1910.178(q)(7).',
+              ruleEn: 'What it is: High-pressure hydraulic rams moving wide forks. Must have no blown seals or load drift. OSHA 1910.178(q)(7).'
+            },
+            {
+              ref: '1910.178(q)',
+              en: 'Dual front tires, lug nuts, wheel chocks & air/hydraulic brakes',
+              es: 'Llantas dobles delanteras, tuercas, calzas y frenos de potencia',
+              ruleEs: 'Qué es: Tren delantero de carga pesada. Todas las tuercas deben estar completas y apretadas; calzas disponibles en rampa. Regla OSHA 1910.178(k)/(q).',
+              ruleEn: 'What it is: Heavy-duty front axle assembly. All lug nuts must be present and tight; wheel chocks available. OSHA 1910.178(k)/(q).'
+            },
+            {
+              ref: '1910.178(p)',
+              en: '360° perimeter strobe, backup camera/mirrors & loud horn',
+              es: 'Torreta 360°, espejos/cámara de reversa y claxon de alta potencia',
+              ruleEs: 'Qué es: Visibilidad en puntos ciegos por carga voluminosa. Regla OSHA 1910.178(n)(4): Si la carga bloquea la vista al frente, debe operarse en reversa con visibilidad clara.',
+              ruleEn: 'What it is: Blind-spot visibility for oversized cargo. OSHA 1910.178(n)(4): If load obstructs forward view, travel in reverse with clear visibility.'
+            }
+          ],
+          EXTINGUISHER: [
+            {
+              ref: '1910.157(e)',
+              en: 'Pressure gauge needle in green zone & cylinder unobstructed',
+              es: 'Aguja del manómetro en zona verde y acceso libre sin obstrucciones',
+              ruleEs: 'Qué es: Indicador de presión interna y paso despejado. Regla OSHA 1910.157(e): Debe mantenerse cargado, accesible y visible en todo momento.',
+              ruleEn: 'What it is: Internal pressure gauge and clear path. OSHA 1910.157(e): Must remain charged, accessible, and visible at all times.'
+            },
+            {
+              ref: '1910.157(c)',
+              en: 'Safety pin, tamper seal, hose & nozzle free of cracks/clogs',
+              es: 'Pasador de seguridad, sello intacto, manguera y boquilla sin grietas',
+              ruleEs: 'Qué es: Seguro del gatillo y manguera de descarga. Regla OSHA 1910.157(c): Equipos dañados o descargados deben retirarse o etiquetarse fuera de servicio.',
+              ruleEn: 'What it is: Trigger lock pin and discharge hose. OSHA 1910.157(c): Damaged or discharged units must be removed or tagged out of service.'
+            },
+            {
+              ref: '1910.157(f)',
+              en: 'Monthly inspection tag signed/dated & mounted at proper height',
+              es: 'Etiqueta mensual firmada/fechada y montada a altura reglamentaria',
+              ruleEs: 'Qué es: Registro mensual de inspección y soporte mural. Regla OSHA 1910.157(f)/(e): Verifica revisión periódica y altura segura de alcance.',
+              ruleEn: 'What it is: Monthly inspection record and wall mount. OSHA 1910.157(f)/(e): Verifies periodic check and proper mounting height.'
+            }
+          ],
+          SCALE: [
+            {
+              ref: '1910.22(a)',
+              en: 'Scale deck level, clean & free of trip/slip hazards around edges',
+              es: 'Plataforma nivelada, limpia y bordes libres de tropiezos o resbalones',
+              ruleEs: 'Qué es: Superficie de pesaje y perímetro de piso. Regla OSHA 1910.22(a): Pisos y plataformas deben mantenerse limpios, secos y libres de obstáculos.',
+              ruleEn: 'What it is: Weighing deck and surrounding floor. OSHA 1910.22(a): Walking-working surfaces must stay clean, dry, and hazard-free.'
+            },
+            {
+              ref: '1910.176(b)',
+              en: 'Zero calibration steady & cargo weight within rated scale capacity',
+              es: 'Cero estable en visor y carga dentro de la capacidad máxima de la báscula',
+              ruleEs: 'Qué es: Lectura en cero y límite de carga segura. Regla OSHA 1910.176(b): Evita sobrecargas, colapsos de estiba o caídas de bultos.',
+              ruleEn: 'What it is: Zero readout and safe weight limit. OSHA 1910.176(b): Prevents overloading, stack collapse, or falling freight.'
+            },
+            {
+              ref: '1910.303(g)',
+              en: 'Power cord, display housing & guardrails guarded with zero exposure',
+              es: 'Cable eléctrico, gabinete y protecciones sin partes vivas expuestas',
+              ruleEs: 'Qué es: Alimentación eléctrica y carcasa del indicador. Regla OSHA 1910.303(g): Partes eléctricas energizadas deben estar protegidas contra contacto accidental.',
+              ruleEn: 'What it is: Power supply and indicator housing. OSHA 1910.303(g): Live electrical parts must be guarded against accidental contact.'
+            }
+          ],
+          AREA_PPE: [
+            {
+              ref: '1910.132(d)',
+              en: 'High-vis vest, steel/composite toe shoes & PPE worn properly',
+              es: 'Chaleco reflectivo, calzado de seguridad y EPP usado correctamente',
+              ruleEs: 'Qué es: Equipo de Protección Personal (EPP) obligatorio en almacén/rampa. Regla OSHA 1910.132(d): Evaluación de riesgos y uso correcto del EPP asignado.',
+              ruleEn: 'What it is: Mandatory warehouse/ramp Personal Protective Equipment (PPE). OSHA 1910.132(d): Hazard assessment and proper use of required PPE.'
+            },
+            {
+              ref: '1910.22(a)',
+              en: 'Aisles & egress paths clear; spill kits & eyewash access unobstructed',
+              es: 'Pasillos y salidas libres; kit de derrames y lavaojos sin bloquear',
+              ruleEs: 'Qué es: Rutas peatonales, salidas de emergencia y equipos de respuesta. Regla OSHA 1910.22(a) / 1910.37: Prohibido bloquear pasillos o salidas.',
+              ruleEn: 'What it is: Walkways, exits, and emergency response stations. OSHA 1910.22(a) / 1910.37: Keep aisles and egress routes unobstructed.'
+            },
+            {
+              ref: '1910.176(b)',
+              en: 'Pallet stacks stable, wrapped/banded & hazmat/cargo segregated',
+              es: 'Estibas firmes, flejadas/emplayadas y carga/DG debidamente separada',
+              ruleEs: 'Qué es: Estabilidad de pallets y separación de carga. Regla OSHA 1910.176(b): Almacenamiento seguro y estable para evitar deslizamientos o caídas.',
+              ruleEn: 'What it is: Pallet stability and cargo separation. OSHA 1910.176(b): Safe, stable stacking to prevent shifting or falling loads.'
+            }
+          ]
+        },
+
+        i18n: {
+          es: {
+            subtitle: 'Control Operativo OSHA 30 • Cada equipo lleva su QR e ID; el trabajador reporta y el Centro de Mando consolida.',
+            howItWorksBtn: 'Cómo Funciona',
+            workerTab: 'Vista Trabajador',
+            adminTab: 'Centro de Mando',
+            qrSimLabel: 'Simular Escaneo de QR por Equipo (Cada unidad tiene su código y color):',
+            qrElec: '⚡ Montacargas Eléctrico',
+            qrGas: '🔥 Montacargas Gas / LP',
+            qrHeavy: '🏗️ Carga Pesada',
+            qrExt: '🧯 Extintor',
+            qrScale: '⚖️ Báscula',
+            qrArea: '🦺 Área / EPP',
+            guideTitle: '¿Cómo funciona todo el sistema?',
+            guideStep1Title: '1. QR en cada equipo',
+            guideStep1Desc: 'Cada unidad física tiene su QR con su tipo e ID. Al escanearlo con el teléfono, abre directo el checklist de ese equipo.',
+            guideStep2Title: '2. Inspección del trabajador',
+            guideStep2Desc: 'Ingresa nombre, ID, fecha y hora, marca OK o FALLA (en rojo), toca el resaltado amarillo si necesita la regla OSHA, añade hasta 8 fotos y envía.',
+            guideStep3Title: '3. Envío y limpieza',
+            guideStep3Desc: 'Al enviar, aparece OK en verde y el formulario del trabajador se limpia solo (también tiene botón para borrar datos cuando quiera).',
+            guideStep4Title: '4. Mando, PDF Madre y 2 horas',
+            guideStep4Desc: 'Con clave privada, el Centro de Mando reúne los reportes, genera un solo PDF Madre ordenado y borra todo a las 2 horas (o al borrar).',
+            pinModalTitle: 'Acceso Restringido — Centro de Mando',
+            pinModalDesc: 'Ingresa la clave autorizada del puesto de mando.',
+            pinPlaceholder: 'Clave de acceso',
+            pinWrong: 'Clave no válida. Intenta nuevamente.',
+            cancelBtn: 'Cancelar',
+            unlockBtn: 'Entrar',
+            voiceOnBtn: '🔊 Voz Guía: ON',
+            voiceOffBtn: '🔇 Voz Guía: OFF',
+            nextBreathBtn: 'Cambiar Ejercicio',
+            start45Btn: 'Iniciar 45s',
+            stopBtn: 'Detener',
+            activeInspection: 'Inspección Activa',
+            oshaSubnote: 'Criterios OSHA 30 General Industry — Toca la sombra amarilla para leer la norma',
+            workerClearBtn: 'Borrar Datos',
+            workerNameLabel: 'Nombre del Trabajador',
+            workerNamePh: 'Ej. Carlos Méndez',
+            workerIdLabel: 'ID de Trabajador',
+            workerIdPh: 'Ej. EMP-402',
+            dateLabel: 'Fecha',
+            timeLabel: 'Hora',
+            assetIdLabel: 'ID del Equipo / Área',
+            statusSummaryPrefix: 'Estado actual de la inspección: ',
+            statusAllOk: 'TODO OPERATIVO (OK)',
+            statusFailDetected: 'FALLA DETECTADA (REQUIERE ATENCIÓN ROJA)',
+            checklistHeading: 'Lista de Verificación OSHA 30',
+            itemFailHint: '⚠️ Condición inadecuada / falla marcada en rojo',
+            btnOk: 'OK',
+            btnFail: 'FALLA',
+            notesLabel: 'Observaciones o Detalle de Falla',
+            notesPh: 'Describe la falla, fuga, daño o condición insegura observada...',
+            photosLabel: 'Evidencia Fotográfica Comprimida',
+            photoSlot: 'Foto',
+            sentOkBanner: 'OK — Reporte enviado al Centro de Mando y formulario limpiado.',
+            submitBtn: 'Enviar Reporte al Centro de Mando',
+            adminTitle: 'Centro de Mando — Supervisión y PDF Madre',
+            adminDesc: 'Cada reporte se reúne aquí y se consolida en un solo PDF Madre ordenado con índice, nombres y fallos en rojo.',
+            autoWipeLabel: 'Borrado automático en',
+            downloadPdfBtn: 'Generar PDF Madre',
+            clearPdfBtn: 'Borrar PDFs',
+            clearAllDataBtn: 'Borrar Datos',
+            lockBtn: 'Bloquear',
+            changePinLabel: 'Cambiar Clave de Mando:',
+            newPinPh: 'Nueva clave',
+            savePinBtn: 'Guardar Clave',
+            pinSavedMsg: '✓ Clave actualizada',
+            cmdGuideTitle: 'Guía Exclusiva del Centro de Mando',
+            cmdGuideTapHint: 'Toca cada sombra amarilla para ver para qué sirve',
+            pdfHistoryTitle: 'Registro de PDFs Madres Generados',
+            noPdfsMsg: 'No hay PDFs registrados en esta sesión.',
+            reportsWord: 'reportes',
+            deleteSingleBtn: 'Borrar',
+            reportsListTitle: 'Reportes Recibidos (Ordenados para Clasificación)',
+            noLogsMsg: 'Aún no hay reportes enviados. Cambia a Vista Trabajador y envía una inspección.',
+            photosCountSuffix: 'fotos',
+            badgeFail: 'FALLA / INADECUADO',
+            badgeOk: 'OPERATIVO OK',
+            alertNoLogsPdf: 'Envía al menos 1 reporte desde Vista Trabajador antes de generar el PDF Madre.',
+            alertClearedPdfs: 'Historial de PDFs borrado.',
+            alertClearedAll: 'Todos los reportes, PDFs y datos temporales han sido borrados.'
+          },
+          en: {
+            subtitle: 'OSHA 30 Operational Control • Each unit has its own QR & ID; workers submit and Command consolidates.',
+            howItWorksBtn: 'How It Works',
+            workerTab: 'Worker View',
+            adminTab: 'Command Center',
+            qrSimLabel: 'Simulate Unit QR Scan (Each unit has its own code and color):',
+            qrElec: '⚡ Electric Forklift',
+            qrGas: '🔥 Gas / LP Forklift',
+            qrHeavy: '🏗️ Heavy Cargo Lift',
+            qrExt: '🧯 Fire Extinguisher',
+            qrScale: '⚖️ Cargo Scale',
+            qrArea: '🦺 Zone / PPE',
+            guideTitle: 'How the Entire System Works',
+            guideStep1Title: '1. QR on each unit',
+            guideStep1Desc: 'Each physical asset carries its own QR with its type and ID. Scanning it opens that exact unit checklist on the phone.',
+            guideStep2Title: '2. Worker inspection',
+            guideStep2Desc: 'Enter name, ID, date, and time, mark OK or FAIL (in red), tap yellow highlights for OSHA rules, attach up to 8 photos, and submit.',
+            guideStep3Title: '3. Submit & auto-clear',
+            guideStep3Desc: 'Submitting shows a green OK banner and resets the worker checklist (a clear button is also available anytime).',
+            guideStep4Title: '4. Command, Master PDF & 2h wipe',
+            guideStep4Desc: 'With command authorization, Command groups reports, exports one ordered Master PDF, and wipes everything after 2 hours or on clear.',
+            pinModalTitle: 'Restricted Access — Command Center',
+            pinModalDesc: 'Enter the authorized Command Center key.',
+            pinPlaceholder: 'Access key',
+            pinWrong: 'Invalid key. Please try again.',
+            cancelBtn: 'Cancel',
+            unlockBtn: 'Enter',
+            voiceOnBtn: '🔊 Voice Guide: ON',
+            voiceOffBtn: '🔇 Voice Guide: OFF',
+            nextBreathBtn: 'Switch Exercise',
+            start45Btn: 'Start 45s',
+            stopBtn: 'Stop',
+            activeInspection: 'Active Inspection',
+            oshaSubnote: 'OSHA 30 General Industry criteria — Tap yellow highlight to view rule',
+            workerClearBtn: 'Clear Data',
+            workerNameLabel: 'Worker Name',
+            workerNamePh: 'e.g. Carlos Mendez',
+            workerIdLabel: 'Worker ID',
+            workerIdPh: 'e.g. EMP-402',
+            dateLabel: 'Date',
+            timeLabel: 'Time',
+            assetIdLabel: 'Equipment / Zone ID',
+            statusSummaryPrefix: 'Current inspection status: ',
+            statusAllOk: 'ALL OPERATIONAL (OK)',
+            statusFailDetected: 'FAILURE DETECTED (RED ALERT)',
+            checklistHeading: 'OSHA 30 Inspection Checklist',
+            itemFailHint: '⚠️ Defective / inadequate condition highlighted in red',
+            btnOk: 'OK',
+            btnFail: 'FAIL',
+            notesLabel: 'Observations or Defect Details',
+            notesPh: 'Describe any defect, leak, damage, or hazard found...',
+            photosLabel: 'Compressed Photo Evidence',
+            photoSlot: 'Photo',
+            sentOkBanner: 'OK — Report sent to Command Center and worker form cleared.',
+            submitBtn: 'Submit Report to Command Center',
+            adminTitle: 'Command Center — Supervision & Master PDF',
+            adminDesc: 'All worker reports gather here and combine into one ordered Master PDF with index, names, and red failures.',
+            autoWipeLabel: 'Automatic data wipe in',
+            downloadPdfBtn: 'Generate Master PDF',
+            clearPdfBtn: 'Clear PDFs',
+            clearAllDataBtn: 'Clear Data',
+            lockBtn: 'Lock',
+            changePinLabel: 'Change Command Key:',
+            newPinPh: 'New key',
+            savePinBtn: 'Save Key',
+            pinSavedMsg: '✓ Key updated',
+            cmdGuideTitle: 'Command Center Only Guide',
+            cmdGuideTapHint: 'Tap each yellow highlight to see what it does',
+            pdfHistoryTitle: 'Generated Master PDFs Log',
+            noPdfsMsg: 'No PDFs recorded in this session.',
+            reportsWord: 'reports',
+            deleteSingleBtn: 'Delete',
+            reportsListTitle: 'Submitted Reports (Ordered for Easy Lookup)',
+            noLogsMsg: 'No reports submitted yet. Switch to Worker View and submit an inspection.',
+            photosCountSuffix: 'photos',
+            badgeFail: 'FAIL / DEFECT',
+            badgeOk: 'OPERATIONAL OK',
+            alertNoLogsPdf: 'Submit at least 1 report from Worker View before generating the Master PDF.',
+            alertClearedPdfs: 'PDF history cleared.',
+            alertClearedAll: 'All reports, PDFs, and temporary session data have been cleared.'
+          }
+        },
+
+        t(key) {
+          return (this.i18n[this.lang] && this.i18n[this.lang][key]) || this.i18n.es[key] || key;
+        },
+
+        toggleLang() {
+          this.lang = this.lang === 'es' ? 'en' : 'es';
+          this.persistState();
+          if (this.breathingActive) {
+            const step = this.activeExerciseStep(this.view);
+            this.speakStep(step);
+          }
+        },
+
+        currentWorkerExercise() {
+          return this.workerExercises[this.workerBreathIdx % this.workerExercises.length];
+        },
+
+        currentAdminExercise() {
+          return this.adminExercises[this.adminBreathIdx % this.adminExercises.length];
+        },
+
+        currentStepIndex(mode = this.view) {
+          const ex = mode === 'admin' ? this.currentAdminExercise() : this.currentWorkerExercise();
+          const totalSteps = (ex && ex.steps && ex.steps.length) || 8;
+          return Math.min(totalSteps - 1, Math.max(0, this.breathStepIdx % totalSteps));
+        },
+
+        activeExerciseStep(mode = this.view) {
+          const ex = mode === 'admin' ? this.currentAdminExercise() : this.currentWorkerExercise();
+          return ex.steps[this.currentStepIndex(mode)];
+        },
+
+        phaseLabel(phase) {
+          if (this.lang === 'es') {
+            if (phase === 'inhale') return 'INHALA';
+            if (phase === 'hold') return 'SOSTÉN';
+            return 'EXHALA';
+          }
+          if (phase === 'inhale') return 'INHALE';
+          if (phase === 'hold') return 'HOLD';
+          return 'EXHALE';
+        },
+
+        pickDifferentIndex(total, currentIdx, storageKey) {
+          if (total <= 1) return 0;
+          let lastIdx = -1;
+          try {
+            const saved = sessionStorage.getItem(storageKey);
+            if (saved !== null) lastIdx = parseInt(saved, 10);
+          } catch (_) {}
+
+          const avoidSet = new Set([currentIdx]);
+          if (!Number.isNaN(lastIdx) && lastIdx >= 0) avoidSet.add(lastIdx);
+
+          const candidates = [];
+          for (let i = 0; i < total; i++) {
+            if (!avoidSet.has(i)) candidates.push(i);
+          }
+          const pool = candidates.length > 0 ? candidates : Array.from({ length: total }, (_, i) => i).filter(i => i !== currentIdx);
+          const nextIdx = pool[Math.floor(Math.random() * pool.length)];
+
+          try { sessionStorage.setItem(storageKey, String(nextIdx)); } catch (_) {}
+          return nextIdx;
+        },
+
+        rotateWorkerBreathOnOpenOrAsset() {
+          if (this.breathingActive) {
+            clearInterval(this.breathInterval);
+            this.breathingActive = false;
+            this.breathTimer = 45;
+            this.breathStepIdx = 0;
+            this.breathPhase = this.workerExercises[0].steps[0].phase;
+          }
+          this.workerBreathIdx = this.pickDifferentIndex(
+            this.workerExercises.length,
+            this.workerBreathIdx,
+            'smartcargo_last_worker_breath'
+          );
+          this.breathStepIdx = 0;
+          this.breathPhase = this.currentWorkerExercise().steps[0].phase;
+        },
+
+        rotateAdminBreathOnOpen() {
+          this.adminBreathIdx = this.pickDifferentIndex(
+            this.adminExercises.length,
+            this.adminBreathIdx,
+            'smartcargo_last_admin_breath'
+          );
+          this.breathStepIdx = 0;
+          this.breathPhase = this.currentAdminExercise().steps[0].phase;
+        },
+
+        cycleWorkerBreath() {
+          this.workerBreathIdx = (this.workerBreathIdx + 1) % this.workerExercises.length;
+          this.breathStepIdx = 0;
+          const step = this.activeExerciseStep('worker');
+          this.breathPhase = step.phase;
+          if (this.breathingActive && this.view === 'worker') {
+            this.speakStep(step);
+          }
+        },
+
+        cycleAdminBreath() {
+          this.adminBreathIdx = (this.adminBreathIdx + 1) % this.adminExercises.length;
+          this.breathStepIdx = 0;
+          const step = this.activeExerciseStep('admin');
+          this.breathPhase = step.phase;
+          if (this.breathingActive && this.view === 'admin') {
+            this.speakStep(step);
+          }
+        },
+
+        currentTheme() {
+          return this.themes[this.form.assetType] || this.themes.FORKLIFT_ELEC;
+        },
+
+        hasCurrentFail() {
+          return this.form.checklist.some(i => i.status === 'FAIL');
+        },
+
+        sortedLogs() {
+          return [...this.logs].sort((a, b) => {
+            const keyA = `${a.date || ''} ${a.time || ''} ${a.worker || ''}`.toLowerCase();
+            const keyB = `${b.date || ''} ${b.time || ''} ${b.worker || ''}`.toLowerCase();
+            return keyA.localeCompare(keyB);
+          });
+        },
+
+        setNowDateTime() {
+          const now = new Date();
+          const yyyy = now.getFullYear();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const dd = String(now.getDate()).padStart(2, '0');
+          const hh = String(now.getHours()).padStart(2, '0');
+          const min = String(now.getMinutes()).padStart(2, '0');
+          this.form.date = `${yyyy}-${mm}-${dd}`;
+          this.form.time = `${hh}:${min}`;
+        },
+
+        init() {
+          this.setNowDateTime();
+          this.workerBreathIdx = Math.floor(Math.random() * this.workerExercises.length);
+          this.adminBreathIdx = Math.floor(Math.random() * this.adminExercises.length);
+          this.rotateWorkerBreathOnOpenOrAsset();
+          this.rotateAdminBreathOnOpen();
+          this.simulateQR('FORKLIFT_ELEC', 'FL-E101', false);
+          this.loadPersistedState();
+          this.startTwoHourTimer();
+        },
+
+        loadPersistedState() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed.adminPin) this.adminPin = parsed.adminPin;
+            if (parsed.lang) this.lang = parsed.lang;
+
+            const start = parsed.sessionStartMs || Date.now();
+            if (Date.now() - start >= TWO_HOURS_MS) {
+              this.performAutoWipe(false);
+              return;
+            }
+            this.sessionStartMs = start;
+            this.logs = Array.isArray(parsed.logs) ? parsed.logs : [];
+            this.generatedPdfs = Array.isArray(parsed.generatedPdfs) ? parsed.generatedPdfs : [];
+            this.updateRemainingMs();
+          } catch (_) {}
+        },
+
+        persistState() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              sessionStartMs: this.sessionStartMs,
+              adminPin: this.adminPin,
+              lang: this.lang,
+              logs: this.logs,
+              generatedPdfs: this.generatedPdfs
+            }));
+          } catch (_) {}
+        },
+
+        startTwoHourTimer() {
+          this.updateRemainingMs();
+          if (this.wipeInterval) clearInterval(this.wipeInterval);
+          this.wipeInterval = setInterval(() => {
+            this.updateRemainingMs();
+            if (this.remainingMs <= 0) {
+              this.performAutoWipe(true);
+            }
+          }, 1000);
+        },
+
+        updateRemainingMs() {
+          this.remainingMs = Math.max(0, TWO_HOURS_MS - (Date.now() - this.sessionStartMs));
+        },
+
+        formatRemainingTime() {
+          const totalSec = Math.floor(this.remainingMs / 1000);
+          const hrs = Math.floor(totalSec / 3600);
+          const mins = Math.floor((totalSec % 3600) / 60);
+          const secs = totalSec % 60;
+          return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        },
+
+        performAutoWipe(resetClock) {
+          this.logs = [];
+          this.generatedPdfs = [];
+          if (resetClock) {
+            this.sessionStartMs = Date.now();
+            this.updateRemainingMs();
+          }
+          this.persistState();
+        },
+
+        simulateQR(type, id, rotateBreath = true) {
+          const assetChanged = rotateBreath && (this.form.assetType !== type || this.form.assetId !== id);
+          this.view = 'worker';
+          this.form.assetType = type;
+          this.form.assetId = id;
+          this.setNowDateTime();
+          if (assetChanged) {
+            this.rotateWorkerBreathOnOpenOrAsset();
+          }
+          const tpl = this.templates[type] || this.templates.FORKLIFT_ELEC;
+          this.form.checklist = tpl.map(entry => ({
+            ref: entry.ref,
+            en: entry.en,
+            es: entry.es,
+            ruleEs: entry.ruleEs,
+            ruleEn: entry.ruleEn,
+            status: 'OK',
+            showRule: false
+          }));
+        },
+
+        switchToWorker() {
+          this.view = 'worker';
+          this.breathStepIdx = 0;
+          this.breathPhase = this.activeExerciseStep('worker').phase;
+        },
+
+        requestAdminAccess() {
+          if (this.adminAuthenticated) {
+            this.view = 'admin';
+            this.breathStepIdx = 0;
+            this.breathPhase = this.activeExerciseStep('admin').phase;
+            return;
+          }
+          this.pinInput = '';
+          this.pinError = false;
+          this.pinModalOpen = true;
+        },
+
+        verifyAdminPin() {
+          if (this.pinInput === this.adminPin) {
+            this.adminAuthenticated = true;
+            this.pinModalOpen = false;
+            this.pinInput = '';
+            this.pinError = false;
+            this.view = 'admin';
+            this.breathStepIdx = 0;
+            this.breathPhase = this.activeExerciseStep('admin').phase;
+          } else {
+            this.pinError = true;
+          }
+        },
+
+        lockAdmin() {
+          this.adminAuthenticated = false;
+          this.activeAdminHelp = null;
+          this.view = 'worker';
+        },
+
+        updateAdminPin() {
+          const trimmed = (this.newPinInput || '').trim();
+          if (!trimmed) return;
+          this.adminPin = trimmed;
+          this.newPinInput = '';
+          this.pinSavedMsg = true;
+          this.persistState();
+          setTimeout(() => { this.pinSavedMsg = false; }, 2500);
+        },
+
+        speakStep(step) {
+          if (!this.voiceGuideEnabled || !step || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const phrase = step[this.lang];
+            if (!phrase) return;
+            const utter = new SpeechSynthesisUtterance(phrase);
+            utter.lang = this.lang === 'es' ? 'es-US' : 'en-US';
+            utter.rate = 0.98;
+            window.speechSynthesis.speak(utter);
+          } catch (_) {}
+        },
+
+        applyBreathStepFromElapsed(elapsedSec) {
+          const ex = this.view === 'admin' ? this.currentAdminExercise() : this.currentWorkerExercise();
+          const totalSteps = (ex && ex.steps && ex.steps.length) || 8;
+          const stepDur = 45 / totalSteps;
+          const nextIdx = Math.min(totalSteps - 1, Math.floor(elapsedSec / stepDur));
+          const step = ex.steps[nextIdx];
+          this.breathPhase = step.phase;
+
+          if (nextIdx !== this.breathStepIdx) {
+            this.breathStepIdx = nextIdx;
+            this.speakStep(step);
+          }
+        },
+
+        toggleBreathing() {
+          if (this.breathingActive) {
+            clearInterval(this.breathInterval);
+            this.breathingActive = false;
+            this.breathTimer = 45;
+            this.breathStepIdx = 0;
+            this.breathPhase = this.activeExerciseStep(this.view).phase;
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+              try { window.speechSynthesis.cancel(); } catch (_) {}
+            }
+            return;
+          }
+          let elapsed = 0;
+          this.breathingActive = true;
+          this.breathTimer = 45;
+          this.breathStepIdx = 0;
+          const firstStep = this.activeExerciseStep(this.view);
+          this.breathPhase = firstStep.phase;
+          this.speakStep(firstStep);
+
+          this.breathInterval = setInterval(() => {
+            elapsed++;
+            this.breathTimer--;
+            if (this.breathTimer <= 0) {
+              this.toggleBreathing();
+              return;
+            }
+            this.applyBreathStepFromElapsed(elapsed);
+          }, 1000);
+        },
+
+        compressImage(e, idx) {
+          const file = e.target.files[0];
+          if (!file) return;
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            const max = 640;
+            let w = img.width, h = img.height;
+            if (w > max || h > max) {
+              if (w >= h) { h = Math.round((h * max) / w); w = max; }
+              else { w = Math.round((w * max) / h); h = max; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            this.form.photos[idx] = canvas.toDataURL('image/jpeg', 0.5);
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        },
+
+        resetWorkerFormAfterSubmit() {
+          this.setNowDateTime();
+          this.form.notes = '';
+          this.form.photos = [null, null, null, null, null, null, null, null];
+          this.form.checklist = this.form.checklist.map(c => ({
+            ...c,
+            status: 'OK',
+            showRule: false
+          }));
+        },
+
+        clearWorkerFormData() {
+          this.form.worker = '';
+          this.form.workerId = '';
+          this.resetWorkerFormAfterSubmit();
+        },
+
+        triggerOkBanner() {
+          this.submittedBanner = true;
+          if (this.bannerTimeout) clearTimeout(this.bannerTimeout);
+          this.bannerTimeout = setTimeout(() => {
+            this.submittedBanner = false;
+          }, 4000);
+        },
+
+        submitToCommand() {
+          this.updateRemainingMs();
+          if (this.remainingMs <= 0) {
+            this.performAutoWipe(true);
+          }
+          const hasDefect = this.hasCurrentFail();
+          const now = new Date();
+          this.logs.unshift({
+            id: Date.now(),
+            date: this.form.date || now.toISOString().slice(0, 10),
+            time: this.form.time || now.toTimeString().slice(0, 5),
+            assetType: this.form.assetType,
+            assetId: (this.form.assetId || 'SIN-ID').toUpperCase(),
+            worker: (this.form.worker || (this.lang === 'es' ? 'Operador Turno' : 'Shift Operator')).trim(),
+            workerId: (this.form.workerId || 'N/A').toUpperCase().trim(),
+            notes: this.form.notes.trim(),
+            hasDefect,
+            checklist: JSON.parse(JSON.stringify(this.form.checklist)),
+            photos: this.form.photos.filter(Boolean)
+          });
+          this.resetWorkerFormAfterSubmit();
+          this.persistState();
+          this.triggerOkBanner();
+        },
+
+        clearPdfsOnly() {
+          this.generatedPdfs = [];
+          this.persistState();
+          alert(this.t('alertClearedPdfs'));
+        },
+
+        removeSinglePdf(id) {
+          this.generatedPdfs = this.generatedPdfs.filter(p => p.id !== id);
+          this.persistState();
+        },
+
+        clearAllData() {
+          this.logs = [];
+          this.generatedPdfs = [];
+          this.sessionStartMs = Date.now();
+          this.updateRemainingMs();
+          this.persistState();
+          alert(this.t('alertClearedAll'));
+        },
+
+        downloadMasterPDF() {
+          const ordered = this.sortedLogs();
+          if (!ordered.length) return alert(this.t('alertNoLogsPdf'));
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ compress: true, unit: 'mm', format: 'a4' });
+          const marginX = 12;
+          const contentW = 186;
+          let y = 13;
+
+          const ensureSpace = (neededMm) => {
+            if (y + neededMm > 286) {
+              doc.addPage();
+              y = 13;
+            }
+          };
+
+          doc.setFillColor(15, 23, 42);
+          doc.rect(marginX, y - 5, contentW, 11, 'F');
+          doc.setTextColor(255, 255, 255);
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(12);
+          const masterTitle = this.lang === 'es'
+            ? 'SMARTCARGO SAFETYHUB — PDF MADRE (OSHA 30)'
+            : 'SMARTCARGO SAFETYHUB — MASTER PDF (OSHA 30)';
+          doc.text(masterTitle, 105, y + 1.5, { align: 'center' });
+          y += 9;
+
+          doc.setFontSize(8.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(71, 85, 105);
+          const idxHeader = this.lang === 'es'
+            ? `Reportes: ${ordered.length} | Orden: Fecha, Hora y Trabajador`
+            : `Reports: ${ordered.length} | Order: Date, Time & Worker`;
+          doc.text(idxHeader, marginX, y);
+          y += 4.5;
+
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(8.5);
+          doc.setTextColor(30, 41, 59);
+          doc.text(this.lang === 'es' ? 'ÍNDICE RESUMIDO' : 'SUMMARY INDEX', marginX, y);
+          y += 4;
+
+          ordered.forEach((log, i) => {
+            ensureSpace(5);
+            const assetName = (this.themes[log.assetType] && this.themes[log.assetType].name[this.lang]) || log.assetType;
+            const statusText = log.hasDefect ? this.t('badgeFail') : this.t('badgeOk');
+            doc.setFont('helvetica', log.hasDefect ? 'bold' : 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(log.hasDefect ? 185 : 30, log.hasDefect ? 28 : 41, log.hasDefect ? 28 : 59);
+            const rowLine = `${i + 1}. [${log.date} ${log.time}] ${log.worker} (${log.workerId}) — ${assetName} [${log.assetId}] | ${statusText}`;
+            const wrappedRow = doc.splitTextToSize(rowLine, contentW);
+            doc.text(wrappedRow, marginX, y);
+            y += wrappedRow.length * 3.8 + 0.8;
+          });
+
+          y += 3;
+          doc.setDrawColor(148, 163, 184);
+          doc.line(marginX, y, marginX + contentW, y);
+          y += 5;
+
+          ordered.forEach((log, idx) => {
+            ensureSpace(24);
+            const rgb = (this.themes[log.assetType] && this.themes[log.assetType].rgb) || [30, 41, 59];
+
+            doc.setFillColor(rgb[0], rgb[1], rgb[2]);
+            doc.rect(marginX, y - 4, contentW, 6.5, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(9);
+            const assetTitle = (this.themes[log.assetType] && this.themes[log.assetType].name[this.lang]) || log.assetType;
+            doc.text(`#${idx + 1} ${assetTitle} [${log.assetId}] — ${log.hasDefect ? this.t('badgeFail') : this.t('badgeOk')}`, marginX + 2, y + 0.5);
+            y += 5.5;
+
+            doc.setFillColor(241, 245, 249);
+            doc.rect(marginX, y - 3.2, contentW, 5.6, 'F');
+            doc.setTextColor(15, 23, 42);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(8);
+            doc.text(`${this.t('workerNameLabel')}: ${log.worker} | ID: ${log.workerId} | ${log.date} ${log.time}`, marginX + 2, y + 0.4);
+            y += 5.5;
+
+            log.checklist.forEach(c => {
+              ensureSpace(5);
+              const isFail = c.status === 'FAIL';
+              doc.setTextColor(isFail ? 185 : 30, isFail ? 28 : 41, isFail ? 28 : 59);
+              doc.setFont('helvetica', isFail ? 'bold' : 'normal');
+              doc.setFontSize(8);
+              const lines = doc.splitTextToSize(`[${isFail ? this.t('btnFail') : this.t('btnOk')} | ${c.ref}] ${c[this.lang]}`, contentW - 4);
+              doc.text(lines, marginX + 2, y);
+              y += lines.length * 3.8 + 0.6;
+            });
+
+            if (log.notes) {
+              ensureSpace(5);
+              doc.setTextColor(log.hasDefect ? 185 : 30, log.hasDefect ? 28 : 41, log.hasDefect ? 28 : 59);
+              doc.setFont('helvetica', log.hasDefect ? 'bold' : 'normal');
+              doc.setFontSize(8);
+              const noteLines = doc.splitTextToSize(`${this.t('notesLabel')}: ${log.notes}`, contentW - 4);
+              doc.text(noteLines, marginX + 2, y);
+              y += noteLines.length * 3.8 + 1;
+            }
+
+            if (log.photos.length > 0) {
+              const photoW = 44;
+              const photoH = 31;
+              const gap = 3;
+              const rows = Math.ceil(log.photos.length / 4);
+              ensureSpace(rows * (photoH + 2.5) + 4);
+              doc.setTextColor(15, 23, 42);
+              doc.setFont('helvetica', 'bold');
+              doc.setFontSize(7.8);
+              doc.text(`${this.t('photosLabel')} (${log.photos.length}):`, marginX + 2, y);
+              y += 2;
+
+              log.photos.forEach((p, i) => {
+                const col = i % 4;
+                const row = Math.floor(i / 4);
+                const px = marginX + col * (photoW + gap);
+                const py = y + row * (photoH + 2.5);
+                doc.addImage(p, 'JPEG', px, py, photoW, photoH, undefined, 'FAST');
+              });
+              y += rows * (photoH + 2.5) + 1.5;
+            }
+
+            doc.setDrawColor(203, 213, 225);
+            doc.line(marginX, y, marginX + contentW, y);
+            y += 5;
+          });
+
+          const d = new Date();
+          const ymd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+          const filename = `PDF_MADRE_OSHA30_${ymd}.pdf`;
+          doc.save(filename);
+
+          this.generatedPdfs.unshift({
+            id: Date.now(),
+            filename,
+            reportCount: ordered.length,
+            createdAt: new Date().toLocaleTimeString()
+          });
+          this.persistState();
+        }
+      };
+    }
+  </script>
+</body>
+</html>
